@@ -1,26 +1,14 @@
 <?php
-header('Content-Type: application/json; charset=utf-8');
-require_once __DIR__ . '/../../config/database.php';
 
-try {
-    $datos = json_decode(file_get_contents('php://input'), true);
-    $id = filter_var($datos['id'] ?? null, FILTER_VALIDATE_INT);
-    $estado = $datos['estado'] ?? '';
+require_once __DIR__ . '/../../includes/api.php';
+api_iniciar('POST');
 
-    if (!$id || !in_array($estado, ['Activo', 'Completado', 'Suspendido'], true)) {
-        http_response_code(400);
-        echo json_encode(['success' => false, 'mensaje' => 'Datos inválidos.']);
-        exit;
-    }
+$d      = api_entrada();
+$id     = entrada_entero($d, 'id', 'El tratamiento', true, 1);
+$estado = entrada_opcion($d, 'estado', 'El estado', ['Activo', 'Completado', 'Suspendido']);
 
-    $consulta = $conexion->prepare(
-        'UPDATE tratamientos SET estado = :estado WHERE id_tratamiento = :id'
-    );
-    $consulta->execute([':estado' => $estado, ':id' => $id]);
-
-    echo json_encode(['success' => true], JSON_UNESCAPED_UNICODE);
-
-} catch (PDOException $e) {
-    http_response_code(500);
-    echo json_encode(['success' => false, 'mensaje' => 'Error al actualizar.']);
+if (db_actualizar('tratamientos', ['estado' => $estado], 'id_tratamiento', $id) === 0) {
+    throw new ApiError('Tratamiento no encontrado.', 404);
 }
+
+api_ok();

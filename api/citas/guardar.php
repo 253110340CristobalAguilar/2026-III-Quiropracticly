@@ -1,55 +1,25 @@
 <?php
 
-header('Content-Type: application/json; charset=utf-8');
+require_once __DIR__ . '/../../includes/api.php';
+api_iniciar('POST');
 
-require_once __DIR__ . '/../../config/database.php';
+const ESTADOS_CITA = ['Pendiente', 'Confirmada', 'Completada', 'Cancelada', 'No asistió'];
 
-try {
-    $datos = json_decode(file_get_contents('php://input'), true);
+$d = api_entrada();
 
-    if (
-        empty($datos['pacienteId']) ||
-        empty($datos['fecha']) ||
-        empty($datos['hora']) ||
-        empty(trim($datos['tipo'] ?? ''))
-    ) {
-        http_response_code(400);
-        echo json_encode([
-            'success' => false,
-            'mensaje' => 'Completa todos los campos obligatorios.'
-        ]);
-        exit;
-    }
+$pacienteId = entrada_entero($d, 'pacienteId', 'El paciente', true, 1);
+$fecha      = entrada_fecha($d, 'fecha', 'La fecha', true);
+$hora       = entrada_hora($d, 'hora', 'La hora', true);
+$tipo       = entrada_texto($d, 'tipo', 'El tipo de cita', true, 255);
+$estado     = entrada_opcion($d, 'estado', 'El estado', ESTADOS_CITA, 'Pendiente');
 
-    $fechaHora = $datos['fecha'] . ' ' . $datos['hora'] . ':00';
-    $folio = 'CIT-' . strtoupper(bin2hex(random_bytes(4)));
+$id = db_insertar('citas', [
+    'folio'            => db_generar_folio('citas', 'CIT'),
+    'id_paciente'      => $pacienteId,
+    'fecha_hora'       => $fecha . ' ' . $hora,
+    'duracion_minutos' => 30,
+    'motivo'           => $tipo,
+    'estado'           => $estado,
+]);
 
-    $sql = "INSERT INTO citas
-        (folio, id_paciente, fecha_hora, duracion_minutos, motivo, estado)
-        VALUES
-        (:folio, :paciente, :fecha, 30, :motivo, :estado)";
-
-    $consulta = $conexion->prepare($sql);
-
-    $consulta->execute([
-        ':folio' => $folio,
-        ':paciente' => $datos['pacienteId'],
-        ':fecha' => $fechaHora,
-        ':motivo' => trim($datos['tipo']),
-        ':estado' => $datos['estado'] ?? 'Pendiente'
-    ]);
-
-    echo json_encode([
-        'success' => true,
-        'mensaje' => 'Cita registrada correctamente.',
-        'id' => $conexion->lastInsertId()
-    ], JSON_UNESCAPED_UNICODE);
-
-} catch (PDOException $e) {
-    http_response_code(500);
-
-    echo json_encode([
-        'success' => false,
-        'mensaje' => 'No se pudo registrar la cita.'
-    ], JSON_UNESCAPED_UNICODE);
-}
+api_ok(['id' => $id, 'mensaje' => 'Cita registrada correctamente.'], 201);

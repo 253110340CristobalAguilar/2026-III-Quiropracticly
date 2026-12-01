@@ -1,19 +1,5 @@
 
--- =====================================================
--- QUIROPRACTICLY
--- Base de datos para gestión quiropráctica
--- MySQL 8.0+
--- =====================================================
-
-CREATE DATABASE IF NOT EXISTS quiropracticly
-CHARACTER SET utf8mb4
-COLLATE utf8mb4_unicode_ci;
-
-USE quiropracticly;
-
--- =====================================================
--- 1. USUARIOS
--- =====================================================
+SET NAMES utf8mb4;
 
 CREATE TABLE IF NOT EXISTS usuarios (
     id_usuario INT AUTO_INCREMENT PRIMARY KEY,
@@ -28,9 +14,6 @@ CREATE TABLE IF NOT EXISTS usuarios (
         ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
--- =====================================================
--- 2. ROLES
--- =====================================================
 
 CREATE TABLE IF NOT EXISTS roles (
     id_rol INT AUTO_INCREMENT PRIMARY KEY,
@@ -40,9 +23,6 @@ CREATE TABLE IF NOT EXISTS roles (
     fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
--- =====================================================
--- 3. PERMISOS
--- =====================================================
 
 CREATE TABLE IF NOT EXISTS permisos (
     id_permiso INT AUTO_INCREMENT PRIMARY KEY,
@@ -50,10 +30,6 @@ CREATE TABLE IF NOT EXISTS permisos (
     clave VARCHAR(120) NOT NULL UNIQUE,
     descripcion VARCHAR(255)
 ) ENGINE=InnoDB;
-
--- =====================================================
--- 4. RELACIÓN USUARIOS - ROLES
--- =====================================================
 
 CREATE TABLE IF NOT EXISTS usuario_roles (
     id_usuario INT NOT NULL,
@@ -70,10 +46,6 @@ CREATE TABLE IF NOT EXISTS usuario_roles (
         ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- =====================================================
--- 5. RELACIÓN ROLES - PERMISOS
--- =====================================================
-
 CREATE TABLE IF NOT EXISTS rol_permisos (
     id_rol INT NOT NULL,
     id_permiso INT NOT NULL,
@@ -88,12 +60,6 @@ CREATE TABLE IF NOT EXISTS rol_permisos (
         REFERENCES permisos(id_permiso)
         ON DELETE CASCADE
 ) ENGINE=InnoDB;
-
--- =====================================================
--- 6. PERMISOS INDIVIDUALES DE USUARIOS
--- permitido = 1: concede permiso
--- permitido = 0: revoca permiso
--- =====================================================
 
 CREATE TABLE IF NOT EXISTS usuario_permisos (
     id_usuario INT NOT NULL,
@@ -111,10 +77,6 @@ CREATE TABLE IF NOT EXISTS usuario_permisos (
         ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- =====================================================
--- 7. PACIENTES
--- =====================================================
-
 CREATE TABLE IF NOT EXISTS pacientes (
     id_paciente INT AUTO_INCREMENT PRIMARY KEY,
     folio VARCHAR(20) NOT NULL UNIQUE,
@@ -128,6 +90,8 @@ CREATE TABLE IF NOT EXISTS pacientes (
     telefono_emergencia VARCHAR(20),
     fotografia VARCHAR(255),
     notas TEXT,
+    diagnostico TEXT,
+    fecha_inicio DATE,
     estado ENUM('Activo', 'Inactivo') NOT NULL DEFAULT 'Activo',
 
     creado_por INT,
@@ -139,10 +103,6 @@ CREATE TABLE IF NOT EXISTS pacientes (
         REFERENCES usuarios(id_usuario)
         ON DELETE SET NULL
 ) ENGINE=InnoDB;
-
--- =====================================================
--- 8. CITAS
--- =====================================================
 
 CREATE TABLE IF NOT EXISTS citas (
     id_cita INT AUTO_INCREMENT PRIMARY KEY,
@@ -180,10 +140,6 @@ CREATE TABLE IF NOT EXISTS citas (
     CHECK (duracion_minutos > 0)
 ) ENGINE=InnoDB;
 
--- =====================================================
--- 9. CASOS CLÍNICOS
--- =====================================================
-
 CREATE TABLE IF NOT EXISTS casos_clinicos (
     id_caso INT AUTO_INCREMENT PRIMARY KEY,
     folio VARCHAR(20) NOT NULL UNIQUE,
@@ -218,10 +174,6 @@ CREATE TABLE IF NOT EXISTS casos_clinicos (
         REFERENCES usuarios(id_usuario)
         ON DELETE SET NULL
 ) ENGINE=InnoDB;
-
--- =====================================================
--- 10. TRATAMIENTOS
--- =====================================================
 
 CREATE TABLE IF NOT EXISTS tratamientos (
     id_tratamiento INT AUTO_INCREMENT PRIMARY KEY,
@@ -265,18 +217,10 @@ CREATE TABLE IF NOT EXISTS tratamientos (
     CHECK (costo >= 0)
 ) ENGINE=InnoDB;
 
--- =====================================================
--- DATOS INICIALES: ROLES
--- =====================================================
-
 INSERT IGNORE INTO roles (nombre, descripcion) VALUES
 ('Administrador', 'Acceso completo al sistema'),
 ('Profesional', 'Gestión de pacientes y atención clínica'),
 ('Recepcionista', 'Gestión de pacientes y citas');
-
--- =====================================================
--- DATOS INICIALES: PERMISOS
--- =====================================================
 
 INSERT IGNORE INTO permisos (nombre, clave, descripcion) VALUES
 
@@ -321,19 +265,11 @@ INSERT IGNORE INTO permisos (nombre, clave, descripcion) VALUES
 ('Crear permisos', 'permisos.crear', 'Registrar permisos'),
 ('Asignar permisos', 'permisos.asignar', 'Asignar o revocar permisos');
 
--- =====================================================
--- ASIGNAR TODOS LOS PERMISOS AL ADMINISTRADOR
--- =====================================================
-
 INSERT IGNORE INTO rol_permisos (id_rol, id_permiso)
 SELECT r.id_rol, p.id_permiso
 FROM roles r
 CROSS JOIN permisos p
 WHERE r.nombre = 'Administrador';
-
--- =====================================================
--- PERMISOS DEL PROFESIONAL
--- =====================================================
 
 INSERT IGNORE INTO rol_permisos (id_rol, id_permiso)
 SELECT r.id_rol, p.id_permiso
@@ -354,11 +290,6 @@ AND p.clave IN (
     'tratamientos.crear',
     'tratamientos.editar'
 );
-
--- =====================================================
--- PERMISOS DE RECEPCIÓN
--- =====================================================
-
 INSERT IGNORE INTO rol_permisos (id_rol, id_permiso)
 SELECT r.id_rol, p.id_permiso
 FROM roles r
@@ -373,7 +304,3 @@ AND p.clave IN (
     'citas.editar',
     'citas.eliminar'
 );
-
--- =====================================================
--- FIN DEL SCRIPT
--- =====================================================

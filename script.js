@@ -1,5 +1,3 @@
-const STORAGE_KEY = "quiropracticly-datos-v1";
-
 const vacio = {
     pacientes: [],
     citas: [],
@@ -7,79 +5,92 @@ const vacio = {
     casosClinicos: []
 };
 
-let datos = cargarDatos();
+// Los datos viven en MySQL; esta variable es solo la copia en memoria
+// de lo que devuelve la API (ya no se usa localStorage).
+let datos = structuredClone(vacio);
 let pacienteSeleccionado = null;
 
-function cargarDatos() {
+/* ---------- Cliente HTTP genérico ---------- */
+
+async function apiPeticion(url, opciones = {}) {
+    let respuesta;
+
     try {
-        const guardados = JSON.parse(localStorage.getItem(STORAGE_KEY));
-
-        if (guardados && Array.isArray(guardados.pacientes)) {
-            return {
-                pacientes: guardados.pacientes || [],
-                citas: guardados.citas || [],
-                tratamientos: guardados.tratamientos || [],
-                casosClinicos: guardados.casosClinicos || []
-            };
-        }
-
-        return structuredClone(vacio);
+        respuesta = await fetch(url, { credentials: "same-origin", ...opciones });
     } catch {
-        return structuredClone(vacio);
+        throw new Error("No hay conexión con el servidor.");
     }
-}
 
-function guardarDatos() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(datos));
-}
-async function cargarPacientesBD() {
+    let resultado = null;
+
     try {
-        const respuesta = await fetch("api/pacientes/listar.php");
-        const resultado = await respuesta.json();
-
-        if (!resultado.success) {
-            throw new Error(resultado.mensaje);
-        }
-
-        if (resultado.pacientes.length > 0) {
-            datos.pacientes = resultado.pacientes.map(p => ({
-                ...p,
-                id: Number(p.id),
-                edad: p.edad ? `${p.edad} años` : ""
-            }));
-
-            actualizarTodo();
-        }
-
-        console.log("Pacientes consultados desde MySQL.");
-
-    } catch (error) {
-        console.error("Error al cargar pacientes:", error);
-        alert("No se pudieron cargar los pacientes desde MySQL.");
+        resultado = await respuesta.json();
+    } catch {
+        // El servidor no devolvió JSON (error de PHP, página de error...).
     }
+
+    if (respuesta.status === 401) {
+        window.location.href = "login.php";
+        throw new Error("Tu sesión expiró. Inicia sesión de nuevo.");
+    }
+
+    if (!respuesta.ok || !resultado || !resultado.success) {
+        throw new Error(
+            (resultado && resultado.mensaje) ||
+            `Error del servidor (${respuesta.status}).`
+        );
+    }
+
+    return resultado;
 }
-async function cargarCitasBD() {
+
+const apiGet = url => apiPeticion(url);
+
+const apiPost = (url, cuerpo = {}) => apiPeticion(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(cuerpo)
+});
+
+/* ---------- Carga de datos desde MySQL ---------- */
+
+async function cargarTodoBD() {
     try {
-        const respuesta = await fetch("api/citas/listar.php");
-        const resultado = await respuesta.json();
+        const [pacientes, citas, tratamientos, casos] = await Promise.all([
+            apiGet("api/pacientes/listar.php"),
+            apiGet("api/citas/listar.php"),
+            apiGet("api/tratamientos/listar.php"),
+            apiGet("api/casos/listar.php")
+        ]);
 
-        if (!respuesta.ok || !resultado.success) {
-            throw new Error(resultado.mensaje);
-        }
+        datos.pacientes = pacientes.pacientes.map(p => ({
+            ...p,
+            id: Number(p.id),
+            edad: p.edad !== null && p.edad !== "" ? `${p.edad} años` : ""
+        }));
 
-        datos.citas = resultado.citas.map(c => ({
+        datos.citas = citas.citas.map(c => ({
+            ...c,
+            id: Number(c.id),
+            pacienteId: Number(c.pacienteId)
+        }));
+
+        datos.tratamientos = tratamientos.tratamientos.map(t => ({
+            ...t,
+            id: Number(t.id),
+            pacienteId: Number(t.pacienteId)
+        }));
+
+        datos.casosClinicos = casos.casosClinicos.map(c => ({
             ...c,
             id: Number(c.id),
             pacienteId: Number(c.pacienteId)
         }));
 
         actualizarTodo();
-
-        console.log("Citas consultadas desde MySQL.");
-
     } catch (error) {
-        console.error("Error al cargar citas:", error);
-        alert("No se pudieron cargar las citas desde MySQL.");
+        console.error("Error al cargar datos:", error);
+        alert("No se pudieron cargar los datos: " + error.message);
     }
 }
 
@@ -319,19 +330,7 @@ function renderCitas() {
             if (!confirm("¿Deseas eliminar esta cita?")) return;
 
             try {
-                const respuesta = await fetch("api/citas/eliminar.php", {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify({ id })
-                });
-
-                const resultado = await respuesta.json();
-
-                if (!respuesta.ok || !resultado.success) {
-                    throw new Error(resultado.mensaje);
-                }
+                const resultado = await apiPost("api/citas/eliminar.php", { id });
 
                 datos.citas = datos.citas.filter(c => Number(c.id) !== id);
                 actualizarTodo();
@@ -390,16 +389,7 @@ function renderTratamientos() {
             if (!confirm("¿Eliminar este tratamiento?")) return;
 
             try {
-                const respuesta = await fetch("api/tratamientos/eliminar.php", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ id })
-                });
-                const resultado = await respuesta.json();
-
-                if (!respuesta.ok || !resultado.success) {
-                    throw new Error(resultado.mensaje || "Error al eliminar.");
-                }
+                const resultado = await apiPost("api/tratamientos/eliminar.php", { id });
 
                 datos.tratamientos = datos.tratamientos.filter(t => Number(t.id) !== id);
                 actualizarTodo();
@@ -408,87 +398,18 @@ function renderTratamientos() {
             }
         })
     );
-    tbody.querySelectorAll("[data-delete-tratamiento]").forEach(b =>
-        b.addEventListener("click", async () => {
-            const id = Number(b.dataset.deleteTratamiento);
-            if (!confirm("¿Eliminar este tratamiento?")) return;
-
-            try {
-                const respuesta = await fetch("api/tratamientos/eliminar.php", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ id })
-                });
-                const resultado = await respuesta.json();
-
-                if (!respuesta.ok || !resultado.success) {
-                    throw new Error(resultado.mensaje || "Error al eliminar.");
-                }
-
-                datos.tratamientos = datos.tratamientos.filter(t => Number(t.id) !== id);
-                actualizarTodo();
-            } catch (error) {
-                alert(error.message);
-            }
-        })
-    );
-
-    tbody.querySelectorAll("[data-delete-tratamiento]").forEach(b =>
-        b.addEventListener("click", async () => {
-            const id = Number(b.dataset.deleteTratamiento);
-            if (!confirm("¿Eliminar este tratamiento?")) return;
-
-            try {
-                const respuesta = await fetch("api/tratamientos/eliminar.php", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ id })
-                });
-                const resultado = await respuesta.json();
-
-                if (!respuesta.ok || !resultado.success) {
-                    throw new Error(resultado.mensaje || "Error al eliminar.");
-                }
-
-                datos.tratamientos = datos.tratamientos.filter(t => Number(t.id) !== id);
-                actualizarTodo();
-            } catch (error) {
-                alert(error.message);
-            }
-        })
-    );
-
     tbody.querySelectorAll("[data-completar-tratamiento]").forEach(b =>
         b.addEventListener("click", async () => {
             const id = Number(b.dataset.completarTratamiento);
 
             try {
-                const respuesta = await fetch("api/tratamientos/actualizar.php", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ id, estado: "Completado" })
-                });
-                const resultado = await respuesta.json();
-
-                if (!respuesta.ok || !resultado.success) {
-                    throw new Error(resultado.mensaje || "Error al actualizar.");
-                }
+                const resultado = await apiPost("api/tratamientos/actualizar.php", { id, estado: "Completado" });
 
                 const tratamiento = datos.tratamientos.find(t => Number(t.id) === id);
                 if (tratamiento) tratamiento.estado = "Completado";
                 actualizarTodo();
             } catch (error) {
                 alert(error.message);
-            }
-        })
-    );
-
-    tbody.querySelectorAll("[data-completar-tratamiento]").forEach(b =>
-        b.addEventListener("click", () => {
-            const tratamiento = datos.tratamientos.find(t => t.id === Number(b.dataset.completarTratamiento));
-            if (tratamiento) {
-                tratamiento.estado = "Completado";
-                actualizarTodo();
             }
         })
     );
@@ -678,12 +599,7 @@ function nuevoCaso() {
                 throw new Error("Paciente no encontrado.");
             }
 
-            const respuesta = await fetch("api/casos/guardar.php", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
+            const resultado = await apiPost("api/casos/guardar.php", {
                     pacienteId,
                     nombreCaso: valores.nombreCaso.trim(),
                     motivo: valores.motivo.trim(),
@@ -693,14 +609,7 @@ function nuevoCaso() {
                     datosAdicionales: valores.datosAdicionales.trim(),
                     fechaCreacion: valores.fechaCreacion || hoyISO(),
                     estado: valores.estado
-                })
-            });
-
-            const resultado = await respuesta.json();
-
-            if (!respuesta.ok || !resultado.success) {
-                throw new Error(resultado.mensaje || "No se pudo registrar el caso.");
-            }
+                });
 
             datos.casosClinicos.push({
                 id: Number(resultado.id),
@@ -747,12 +656,7 @@ function editarCaso(id) {
                 throw new Error("No se encontró el paciente seleccionado.");
             }
 
-            const respuesta = await fetch("api/casos/actualizar.php", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
+            const resultado = await apiPost("api/casos/actualizar.php", {
                     id: Number(caso.id),
                     pacienteId: nuevoPacienteId,
                     nombreCaso: valores.nombreCaso.trim(),
@@ -763,16 +667,7 @@ function editarCaso(id) {
                     datosAdicionales: valores.datosAdicionales.trim(),
                     fechaCreacion: valores.fechaCreacion,
                     estado: valores.estado
-                })
-            });
-
-            const resultado = await respuesta.json();
-
-            if (!respuesta.ok || !resultado.success) {
-                throw new Error(
-                    resultado.mensaje || "No se pudo actualizar el caso clínico."
-                );
-            }
+                });
 
             const pacienteCambio = Number(caso.pacienteId) !== nuevoPacienteId;
             const nombreAnterior = caso.nombreCaso;
@@ -914,23 +809,9 @@ async function eliminarCaso(id) {
     }
 
     try {
-        const respuesta = await fetch("api/casos/eliminar.php", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
+        const resultado = await apiPost("api/casos/eliminar.php", {
                 id: Number(id)
-            })
-        });
-
-        const resultado = await respuesta.json();
-
-        if (!respuesta.ok || !resultado.success) {
-            throw new Error(
-                resultado.mensaje || "No se pudo eliminar el caso clínico."
-            );
-        }
+            });
 
         datos.casosClinicos = datos.casosClinicos.filter(
             c => Number(c.id) !== Number(id)
@@ -1145,7 +1026,6 @@ function calcularEdad(fechaNacimiento) {
 }
 
 function actualizarTodo() {
-    guardarDatos();
     actualizarEstadisticas();
 
     renderPacientes(document.getElementById("buscarPaciente").value);
@@ -1186,7 +1066,7 @@ function abrirModal(titulo, descripcion, campos, guardar, iniciales = {}) {
             cerrarModal();
         } catch (error) {
             console.error(error);
-            alert("Ocurrió un error al guardar la información. Comprueba el archivo de imagen e inténtalo de nuevo.");
+            alert(error.message || "Ocurrió un error al guardar la información.");
         }
     };
 
@@ -1302,26 +1182,16 @@ function editarPaciente(id) {
         "Actualiza los datos de su ficha.",
         campos,
         async v => {
-            const respuesta = await fetch("api/pacientes/actualizar.php", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
+            const resultado = await apiPost("api/pacientes/actualizar.php", {
                     id: id,
                     nombre: v.nombre.trim(),
                     fechaNacimiento: v.fechaNacimiento,
                     telefono: v.telefono.trim(),
+                    diagnostico: v.diagnostico.trim(),
+                    fechaInicio: v.fechaInicio,
                     notas: v.notas.trim(),
                     estado: v.estado
-                })
-            });
-
-            const resultado = await respuesta.json();
-
-            if (!respuesta.ok || !resultado.success) {
-                throw new Error(resultado.mensaje || "No se pudo actualizar el paciente.");
-            }
+                });
 
             Object.assign(p, {
                 nombre: v.nombre.trim(),
@@ -1361,19 +1231,7 @@ async function eliminarPaciente(id) {
     }
 
     try {
-        const respuesta = await fetch("api/pacientes/eliminar.php", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({ id: id })
-        });
-
-        const resultado = await respuesta.json();
-
-        if (!respuesta.ok || !resultado.success) {
-            throw new Error(resultado.mensaje || "No se pudo eliminar el paciente.");
-        }
+        const resultado = await apiPost("api/pacientes/eliminar.php", { id: id });
 
         datos.pacientes = datos.pacientes.filter(x => Number(x.id) !== Number(id));
         datos.citas = datos.citas.filter(x => Number(x.pacienteId) !== Number(id));
@@ -1462,65 +1320,27 @@ document.getElementById("btnNuevoPaciente").addEventListener("click", () => {
         "Completa la ficha; puedes incluir su cita inicial y tratamiento.",
         campos,
         async v => {
-            const respuesta = await fetch("api/pacientes/guardar.php", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify(v)
+            const resultado = await apiPost("api/pacientes/guardar.php", {
+                nombre: v.nombre.trim(),
+                fechaNacimiento: v.fechaNacimiento,
+                telefono: v.telefono.trim(),
+                diagnostico: v.diagnostico.trim(),
+                fechaInicio: v.fechaInicio,
+                estado: v.estado,
+                notas: v.notas.trim(),
+                citaFecha: v.citaFecha,
+                citaHora: v.citaHora,
+                citaTipo: v.citaTipo.trim(),
+                tratamiento: v.tratamiento.trim(),
+                sesiones: v.sesiones.trim()
             });
-
-            const resultado = await respuesta.json();
-
-            if (!respuesta.ok || !resultado.success) {
-                throw new Error(resultado.mensaje || "No se pudo guardar el paciente.");
-            }
 
             const id = Number(resultado.id);
 
-            const paciente = {
-                id,
-                folio: `P-${String(id).padStart(4, "0")}`,
-                nombre: v.nombre.trim(),
-                fechaNacimiento: v.fechaNacimiento,
-                edad: v.fechaNacimiento
-                    ? Math.floor((new Date() - new Date(v.fechaNacimiento)) / 31557600000) + " años"
-                    : "",
-                telefono: v.telefono.trim(),
-                diagnostico: v.diagnostico.trim(),
-                fechaInicio: v.fechaInicio || hoyISO(),
-                fechaRegistro: hoyISO(),
-                estado: v.estado,
-                notas: v.notas.trim(),
-                historial: []
-            };
-
-            datos.pacientes.push(paciente);
-
-            if (v.citaFecha && v.citaHora) {
-                datos.citas.push({
-                    id: siguienteId(),
-                    pacienteId: id,
-                    fecha: v.citaFecha,
-                    hora: v.citaHora,
-                    tipo: v.citaTipo.trim() || "Consulta",
-                    estado: "Pendiente"
-                });
-            }
-
-            if (v.tratamiento.trim()) {
-                datos.tratamientos.push({
-                    id: siguienteId(),
-                    pacienteId: id,
-                    nombre: v.tratamiento.trim(),
-                    fechaInicio: hoyISO(),
-                    sesiones: v.sesiones.trim(),
-                    estado: "Activo"
-                });
-            }
-
+            // El servidor creó paciente, cita y tratamiento: se recarga todo
+            // desde MySQL para que la pantalla refleje exactamente lo guardado.
+            await cargarTodoBD();
             pacienteSeleccionado = id;
-            actualizarTodo();
             mostrarFicha(id);
         }
     );
@@ -1533,19 +1353,7 @@ async function cambiarEstadoCita(id, estado) {
     if (!cita) return;
 
     try {
-        const respuesta = await fetch("api/citas/actualizar.php", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({ id, estado })
-        });
-
-        const resultado = await respuesta.json();
-
-        if (!respuesta.ok || !resultado.success) {
-            throw new Error(resultado.mensaje);
-        }
+        const resultado = await apiPost("api/citas/actualizar.php", { id, estado });
 
         cita.estadoAnterior = cita.estado;
         cita.estado = estado;
@@ -1566,19 +1374,7 @@ async function restaurarCita(id) {
     const estado = cita.estadoAnterior || "Pendiente";
 
     try {
-        const respuesta = await fetch("api/citas/actualizar.php", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({ id, estado })
-        });
-
-        const resultado = await respuesta.json();
-
-        if (!respuesta.ok || !resultado.success) {
-            throw new Error(resultado.mensaje);
-        }
+        const resultado = await apiPost("api/citas/actualizar.php", { id, estado });
 
         cita.estado = estado;
         delete cita.estadoAnterior;
@@ -1628,19 +1424,7 @@ function abrirFormularioCita(pacienteId = null) {
             </div>
         `,
         async v => {
-            const respuesta = await fetch("api/citas/guardar.php", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify(v)
-            });
-
-            const resultado = await respuesta.json();
-
-            if (!respuesta.ok || !resultado.success) {
-                throw new Error(resultado.mensaje || "No se pudo registrar la cita.");
-            }
+            const resultado = await apiPost("api/citas/guardar.php", v);
 
             datos.citas.push({
                 id: Number(resultado.id),
@@ -1717,26 +1501,14 @@ document.getElementById("btnNuevoTratamiento").addEventListener("click", () => {
                 throw new Error("Escribe las sesiones en el formato 0 / 10.");
             }
 
-            const respuesta = await fetch("api/tratamientos/guardar.php", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
+            const resultado = await apiPost("api/tratamientos/guardar.php", {
                     pacienteId: Number(v.pacienteId),
                     nombre: v.nombre.trim(),
                     fechaInicio: v.fechaInicio,
                     sesionesCompletadas,
                     sesionesTotales,
                     estado: v.estado
-                })
-            });
-
-            const resultado = await respuesta.json();
-
-            if (!respuesta.ok || !resultado.success) {
-                throw new Error(resultado.mensaje || "No se pudo registrar el tratamiento.");
-            }
+                });
 
             datos.tratamientos.push({
                 id: Number(resultado.id),
@@ -1784,64 +1556,5 @@ document.querySelectorAll(".menu-item").forEach(b => {
     });
 });
 
-async function cargarTratamientosBD() {
-    try {
-        const respuesta = await fetch("api/tratamientos/listar.php");
-        const resultado = await respuesta.json();
-
-        if (!respuesta.ok || !resultado.success) {
-            throw new Error(resultado.mensaje);
-        }
-
-        datos.tratamientos = resultado.tratamientos.map(t => ({
-            ...t,
-            id: Number(t.id),
-            pacienteId: Number(t.pacienteId)
-        }));
-
-        actualizarTodo();
-
-        console.log("Tratamientos consultados desde MySQL.");
-
-    } catch (error) {
-        console.error("Error al cargar tratamientos:", error);
-        alert("No se pudieron cargar los tratamientos desde MySQL.");
-    }
-}
-async function cargarCasosBD() {
-    try {
-        const respuesta = await fetch("api/casos/listar.php");
-        const resultado = await respuesta.json();
-
-        if (!respuesta.ok || !resultado.success) {
-            throw new Error(resultado.mensaje || "Error al consultar casos.");
-        }
-
-        if (resultado.casosClinicos.length > 0) {
-            datos.casosClinicos = resultado.casosClinicos.map(c => ({
-                ...c,
-                id: Number(c.id),
-                pacienteId: Number(c.pacienteId)
-            }));
-
-            actualizarTodo();
-        }
-
-        console.log("Casos clínicos consultados desde MySQL.");
-
-    } catch (error) {
-        console.error("Error al cargar casos clínicos:", error);
-        alert("No se pudieron cargar los casos clínicos desde MySQL.");
-    }
-}
-
-
 actualizarTodo();
-
-cargarPacientesBD().then(() => {
-    cargarCitasBD().then(() => {
-        cargarTratamientosBD().then(() => {
-            cargarCasosBD();
-        });
-    });
-});
+cargarTodoBD();

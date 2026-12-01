@@ -1,73 +1,26 @@
-
 <?php
 
-header('Content-Type: application/json; charset=utf-8');
-require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../includes/api.php';
+api_iniciar('POST');
 
-try {
-    $datos = json_decode(file_get_contents('php://input'), true);
+$d = api_entrada();
 
-    if (!is_array($datos)) {
-        throw new InvalidArgumentException('Datos inválidos.');
-    }
+$usuario = usuario_actual();
 
-    $pacienteId = filter_var($datos['pacienteId'] ?? null, FILTER_VALIDATE_INT);
-    $nombre = trim($datos['nombreCaso'] ?? '');
-    $motivo = trim($datos['motivo'] ?? '');
-    $estado = $datos['estado'] ?? 'Abierto';
-    $fecha = $datos['fechaCreacion'] ?? date('Y-m-d');
+$datos = [
+    'folio'             => db_generar_folio('casos_clinicos', 'CC', 6),
+    'id_paciente'       => entrada_entero($d, 'pacienteId', 'El paciente', true, 1),
+    'creado_por'        => $usuario['id'],
+    'nombre'            => entrada_texto($d, 'nombreCaso', 'El nombre del caso', true, 150),
+    'motivo_consulta'   => entrada_texto($d, 'motivo', 'El motivo de consulta', true),
+    'area'              => entrada_texto($d, 'area', 'El área', false, 100),
+    'diagnostico'       => entrada_texto($d, 'diagnostico', 'El diagnóstico'),
+    'antecedentes'      => entrada_texto($d, 'antecedentes', 'Los antecedentes'),
+    'datos_adicionales' => entrada_texto($d, 'datosAdicionales', 'Los datos adicionales'),
+    'fecha_registro'    => entrada_fecha($d, 'fechaCreacion', 'La fecha') ?? date('Y-m-d'),
+    'estado'            => entrada_opcion($d, 'estado', 'El estado', ['Abierto', 'En seguimiento', 'Cerrado'], 'Abierto'),
+];
 
-    if (!$pacienteId || $pacienteId < 1 || $nombre === '' || $motivo === '') {
-        throw new InvalidArgumentException('Completa los campos obligatorios.');
-    }
+$id = db_insertar('casos_clinicos', $datos);
 
-    if (!in_array($estado, ['Abierto', 'En seguimiento', 'Cerrado'], true)) {
-        throw new InvalidArgumentException('Estado no válido.');
-    }
-
-    $folio = 'CC-' . strtoupper(bin2hex(random_bytes(6)));
-
-    $sql = "INSERT INTO casos_clinicos
-        (folio, id_paciente, nombre, motivo_consulta, area,
-         diagnostico, antecedentes, datos_adicionales,
-         fecha_registro, estado)
-        VALUES
-        (:folio, :paciente, :nombre, :motivo, :area,
-         :diagnostico, :antecedentes, :adicionales,
-         :fecha, :estado)";
-
-    $consulta = $conexion->prepare($sql);
-
-    $consulta->execute([
-        ':folio' => $folio,
-        ':paciente' => $pacienteId,
-        ':nombre' => $nombre,
-        ':motivo' => $motivo,
-        ':area' => $datos['area'] ?? null,
-        ':diagnostico' => $datos['diagnostico'] ?? null,
-        ':antecedentes' => $datos['antecedentes'] ?? null,
-        ':adicionales' => $datos['datosAdicionales'] ?? null,
-        ':fecha' => $fecha,
-        ':estado' => $estado
-    ]);
-
-    echo json_encode([
-        'success' => true,
-        'id' => (int)$conexion->lastInsertId(),
-        'folio' => $folio
-    ], JSON_UNESCAPED_UNICODE);
-
-} catch (InvalidArgumentException $e) {
-    http_response_code(400);
-    echo json_encode([
-        'success' => false,
-        'mensaje' => $e->getMessage()
-    ], JSON_UNESCAPED_UNICODE);
-
-} catch (PDOException $e) {
-    http_response_code(500);
-    echo json_encode([
-        'success' => false,
-        'mensaje' => 'No se pudo registrar el caso clínico.'
-    ], JSON_UNESCAPED_UNICODE);
-}
+api_ok(['id' => $id, 'folio' => $datos['folio']], 201);
