@@ -1,47 +1,13 @@
 <?php
 
-header('Content-Type: application/json; charset=utf-8');
+require_once __DIR__ . '/../../includes/api.php';
+api_iniciar('POST');
 
-require_once __DIR__ . '/../../config/database.php';
+$d  = api_entrada();
+$id = entrada_entero($d, 'id', 'La cita', true, 1);
 
-try {
-    $datos = json_decode(file_get_contents('php://input'), true);
-
-    if (empty($datos['id'])) {
-        http_response_code(400);
-        echo json_encode([
-            'success' => false,
-            'mensaje' => 'ID de cita no válido.'
-        ]);
-        exit;
-    }
-
-    $consulta = $conexion->prepare(
-        "DELETE FROM citas WHERE id_cita = :id"
-    );
-
-    $consulta->execute([
-        ':id' => $datos['id']
-    ]);
-
-    if ($consulta->rowCount() === 0) {
-        http_response_code(404);
-        echo json_encode([
-            'success' => false,
-            'mensaje' => 'No se encontró la cita.'
-        ]);
-        exit;
-    }
-
-    echo json_encode([
-        'success' => true,
-        'mensaje' => 'Cita eliminada correctamente.'
-    ], JSON_UNESCAPED_UNICODE);
-
-} catch (PDOException $e) {
-    http_response_code(500);
-    echo json_encode([
-        'success' => false,
-        'mensaje' => 'No se pudo eliminar la cita.'
-    ], JSON_UNESCAPED_UNICODE);
+if (db_eliminar('citas', 'id_cita', $id) === 0) {
+    throw new ApiError('No se encontró la cita.', 404);
 }
+
+api_ok(['mensaje' => 'Cita eliminada correctamente.']);

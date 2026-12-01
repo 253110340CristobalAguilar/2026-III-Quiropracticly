@@ -972,3 +972,121 @@ tbody tr:hover {
         padding: 24px 18px
     }
 }
+
+/* SESIÓN / LOGIN */
+
+.sidebar-user {
+    margin-top: 18px;
+    padding: 18px 16px;
+    border-top: 1px solid #ffffff26;
+    display: grid;
+    gap: 10px;
+    font-size: 12px
+}
+
+.sidebar-user span {
+    opacity: .85;
+    overflow-wrap: anywhere
+}
+
+.sidebar-user button {
+    border: 1px solid #ffffff55;
+    background: transparent;
+    color: #fff;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer
+}
+
+.sidebar-user button:hover {
+    background: #ffffff1f
+}
+
+.login-page {
+    display: grid;
+    place-items: center;
+    padding: 24px
+}
+
+.login-card {
+    width: min(380px, 100%);
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 32px 28px;
+    text-align: center
+}
+
+.login-logo {
+    width: 56px;
+    height: 56px;
+    object-fit: contain
+}
+
+.login-card h1 {
+    font-size: 20px;
+    margin: 10px 0 4px;
+    font-style: italic
+}
+
+.login-sub {
+    color: var(--muted);
+    font-size: 13px;
+    margin-bottom: 18px
+}
+
+.login-error {
+    background: #f8e3df;
+    color: #8a2d20;
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-size: 13px;
+    margin-bottom: 14px
+}
+
+.login-card form {
+    display: grid;
+    gap: 14px;
+    text-align: left
+}
+
+.login-card label {
+    display: grid;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600
+}
+
+.login-card input {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font: inherit;
+    background: #fdfcfb
+}
+
+.login-btn {
+    border: 0;
+    border-radius: 8px;
+    padding: 11px;
+    background: var(--dark);
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer
+}
+
+.login-btn:hover {
+    background: var(--sidebar)
+}
+
+.login-alt {
+    margin: 16px 0 0
+}
+
+.login-alt a {
+    color: var(--dark);
+    font-weight: 700
+}

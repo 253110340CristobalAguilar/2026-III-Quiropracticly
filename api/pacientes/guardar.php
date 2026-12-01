@@ -1,66 +1,81 @@
-
 <?php
 
-header('Content-Type: application/json; charset=utf-8');
+require_once __DIR__ . '/../../includes/api.php';
+api_iniciar('POST');
 
-require_once __DIR__ . '/../../config/database.php';
+$d = api_entrada();
 
-try {
-    $datos = json_decode(file_get_contents('php://input'), true);
+[$nombre, $apellidos] = separar_nombre(entrada_texto($d, 'nombre', 'El nombre', true, 250));
+if (texto_largo($nombre) > 100 || texto_largo($apellidos) > 150) {
+    throw new ApiError('El nombre o los apellidos son demasiado largos.');
+}
 
-    if (!$datos || empty(trim($datos['nombre'] ?? ''))) {
-        http_response_code(400);
-        echo json_encode([
-            'success' => false,
-            'mensaje' => 'El nombre es obligatorio.'
-        ]);
-        exit;
-    }
+$fechaNac = entrada_fecha($d, 'fechaNacimiento', 'La fecha de nacimiento');
+$telefono = entrada_texto($d, 'telefono', 'El teléfono', false, 20);
+$notas    = entrada_texto($d, 'notas', 'Las notas');
+$diagnostico = entrada_texto($d, 'diagnostico', 'El diagnóstico');
+$fechaIni = entrada_fecha($d, 'fechaInicio', 'La fecha de inicio') ?? date('Y-m-d');
+$estado   = entrada_opcion($d, 'estado', 'El estado', ['Activo', 'Inactivo'], 'Activo');
 
-    $partes = preg_split('/\s+/', trim($datos['nombre']), 2);
+// Cita inicial (opcional): si se llena una parte, deben venir ambas.
+$citaFecha = entrada_fecha($d, 'citaFecha', 'La fecha de la cita');
+$citaHora  = entrada_hora($d, 'citaHora', 'La hora de la cita');
+$citaTipo  = entrada_texto($d, 'citaTipo', 'El tipo de cita', false, 255) ?? 'Consulta';
+if (($citaFecha === null) !== ($citaHora === null)) {
+    throw new ApiError('Para la cita inicial indica fecha y hora.');
+}
 
-    if (count($partes) < 2) {
-        http_response_code(400);
-        echo json_encode([
-            'success' => false,
-            'mensaje' => 'Ingresa nombre y apellidos.'
-        ]);
-        exit;
-    }
+// Tratamiento inicial (opcional)
+$tratNombre = entrada_texto($d, 'tratamiento', 'El tratamiento', false, 150);
+[$sesHechas, $sesTotales] = interpretar_sesiones($d['sesiones'] ?? '');
 
-    $folio = 'PAC-' . strtoupper(bin2hex(random_bytes(5)));
+$usuario = usuario_actual();
 
-    $sql = "INSERT INTO pacientes
-        (folio, nombre, apellidos, fecha_nacimiento, telefono, notas, estado)
-        VALUES
-        (:folio, :nombre, :apellidos, :fecha_nacimiento, :telefono, :notas, :estado)";
+$resultado = db_transaccion(function () use (
+    $nombre, $apellidos, $fechaNac, $telefono, $notas, $diagnostico, $fechaIni, $estado,
+    $citaFecha, $citaHora, $citaTipo, $tratNombre, $sesHechas, $sesTotales, $usuario
+) {
+    $folio = db_generar_folio('pacientes', 'PAC', 5);
 
-    $consulta = $conexion->prepare($sql);
-
-    $consulta->execute([
-        ':folio' => $folio,
-        ':nombre' => $partes[0],
-        ':apellidos' => $partes[1],
-        ':fecha_nacimiento' => !empty($datos['fechaNacimiento'])
-            ? $datos['fechaNacimiento']
-            : null,
-        ':telefono' => $datos['telefono'] ?? null,
-        ':notas' => $datos['notas'] ?? null,
-        ':estado' => $datos['estado'] ?? 'Activo'
+    $id = db_insertar('pacientes', [
+        'folio'            => $folio,
+        'nombre'           => $nombre,
+        'apellidos'        => $apellidos,
+        'fecha_nacimiento' => $fechaNac,
+        'telefono'         => $telefono,
+        'notas'            => $notas,
+        'diagnostico'      => $diagnostico,
+        'fecha_inicio'     => $fechaIni,
+        'estado'           => $estado,
+        'creado_por'       => $usuario['id'],
     ]);
 
-    echo json_encode([
-        'success' => true,
-        'mensaje' => 'Paciente registrado correctamente.',
-        'id' => $conexion->lastInsertId(),
-        'folio' => $folio
-    ], JSON_UNESCAPED_UNICODE);
+    $citaId = null;
+    if ($citaFecha !== null) {
+        $citaId = db_insertar('citas', [
+            'folio'            => db_generar_folio('citas', 'CIT'),
+            'id_paciente'      => $id,
+            'fecha_hora'       => $citaFecha . ' ' . $citaHora,
+            'duracion_minutos' => 30,
+            'motivo'           => $citaTipo,
+            'estado'           => 'Pendiente',
+        ]);
+    }
 
-} catch (PDOException $e) {
-    http_response_code(500);
+    $tratId = null;
+    if ($tratNombre !== null) {
+        $tratId = db_insertar('tratamientos', [
+            'folio'                => db_generar_folio('tratamientos', 'TRA'),
+            'id_paciente'          => $id,
+            'nombre'               => $tratNombre,
+            'fecha_inicio'         => date('Y-m-d'),
+            'sesiones_completadas' => $sesHechas,
+            'sesiones_totales'     => $sesTotales,
+            'estado'               => 'Activo',
+        ]);
+    }
 
-    echo json_encode([
-        'success' => false,
-        'mensaje' => 'No se pudo registrar el paciente.'
-    ], JSON_UNESCAPED_UNICODE);
-}
+    return ['id' => $id, 'folio' => $folio, 'citaId' => $citaId, 'tratamientoId' => $tratId];
+});
+
+api_ok($resultado + ['mensaje' => 'Paciente registrado correctamente.'], 201);

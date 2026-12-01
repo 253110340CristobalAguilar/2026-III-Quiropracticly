@@ -48,6 +48,12 @@
                         </svg></span>Casos clínicos
                 </button>
             </nav>
+
+            <form class="sidebar-user" method="post" action="logout.php">
+                <span>{{USUARIO}}</span>
+                <input type="hidden" name="csrf" value="{{CSRF}}">
+                <button type="submit">Cerrar sesión</button>
+            </form>
         </aside>
 
         <main class="main">
