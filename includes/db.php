@@ -16,7 +16,6 @@ function db_config(): array
         'username' => 'root',
         'password' => '',
         'charset'  => 'utf8mb4',
-        'codigo_registro' => '',
     ];
 
     $archivo = __DIR__ . '/../config/database.php';
@@ -27,16 +26,25 @@ function db_config(): array
         }
     }
 
+    // DB_* tiene prioridad; Clever Cloud inyecta MYSQL_ADDON_* al vincular MySQL.
+    $obtenerEntorno = static function (string $preferida, string $clever, string $defecto = ''): string {
+        $valor = getenv($preferida);
+        if ($valor !== false && $valor !== '') {
+            return $valor;
+        }
+        $valor = getenv($clever);
+        return ($valor !== false && $valor !== '') ? $valor : $defecto;
+    };
+
     $entorno = [
-        'host'     => getenv('DB_HOST'),
-        'port'     => getenv('DB_PORT'),
-        'database' => getenv('DB_NAME'),
-        'username' => getenv('DB_USER'),
-        'password' => getenv('DB_PASS'),
-        'codigo_registro' => getenv('REGISTRO_CODIGO'),
+        'host'     => $obtenerEntorno('DB_HOST', 'MYSQL_ADDON_HOST'),
+        'port'     => $obtenerEntorno('DB_PORT', 'MYSQL_ADDON_PORT', '3306'),
+        'database' => $obtenerEntorno('DB_NAME', 'MYSQL_ADDON_DB'),
+        'username' => $obtenerEntorno('DB_USER', 'MYSQL_ADDON_USER'),
+        'password' => $obtenerEntorno('DB_PASS', 'MYSQL_ADDON_PASSWORD'),
     ];
     foreach ($entorno as $clave => $valor) {
-        if ($valor !== false && $valor !== '') {
+        if ($valor !== '') {
             $config[$clave] = $valor;
         }
     }

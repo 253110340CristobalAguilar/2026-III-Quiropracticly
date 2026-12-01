@@ -1,0 +1,10 @@
+# Vercel solo publica la interfaz estática. El backend PHP se despliega en Clever Cloud.
+api
+includes
+config
+scripts
+documentaion
+*.php
+*.sql
+*.md
+.htaccess

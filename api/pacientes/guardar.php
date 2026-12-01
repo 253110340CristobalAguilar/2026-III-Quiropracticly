@@ -29,11 +29,9 @@ if (($citaFecha === null) !== ($citaHora === null)) {
 $tratNombre = entrada_texto($d, 'tratamiento', 'El tratamiento', false, 150);
 [$sesHechas, $sesTotales] = interpretar_sesiones($d['sesiones'] ?? '');
 
-$usuario = usuario_actual();
-
 $resultado = db_transaccion(function () use (
     $nombre, $apellidos, $fechaNac, $telefono, $notas, $diagnostico, $fechaIni, $estado,
-    $citaFecha, $citaHora, $citaTipo, $tratNombre, $sesHechas, $sesTotales, $usuario
+    $citaFecha, $citaHora, $citaTipo, $tratNombre, $sesHechas, $sesTotales
 ) {
     $folio = db_generar_folio('pacientes', 'PAC', 5);
 
@@ -47,7 +45,7 @@ $resultado = db_transaccion(function () use (
         'diagnostico'      => $diagnostico,
         'fecha_inicio'     => $fechaIni,
         'estado'           => $estado,
-        'creado_por'       => $usuario['id'],
+        'creado_por'       => null,
     ]);
 
     $citaId = null;
