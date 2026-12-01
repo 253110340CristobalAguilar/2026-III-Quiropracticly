@@ -411,7 +411,13 @@ tbody tr:hover {
 
 .ficha-cita {
     width: 100%;
-    margin: -6px 0 22px
+    margin: -6px 0 10px
+}
+
+.ficha-descarga {
+    width: 100%;
+    margin: 0 0 22px;
+    background: #465747;
 }
 
 .btn:disabled {
