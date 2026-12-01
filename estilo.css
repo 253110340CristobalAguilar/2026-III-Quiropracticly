@@ -50,7 +50,10 @@ body {
 }
 
 .logo-icon {
-    font-size: 29px
+    width: 29px;
+    height: 29px;
+    flex: none;
+    object-fit: contain
 }
 
 .logo span {
