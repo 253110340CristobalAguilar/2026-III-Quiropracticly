@@ -964,6 +964,7 @@ function mostrarFicha(id) {
     pacienteSeleccionado = id;
 
     document.getElementById("btnCitaPaciente").disabled = false;
+    document.getElementById("btnDescargarFicha").disabled = false;
     document.getElementById("nombrePaciente").textContent = p.nombre;
     document.getElementById("folioPaciente").textContent = `Folio ${p.folio}`;
 
@@ -1024,6 +1025,103 @@ function mostrarFicha(id) {
         `).join("")
         : "<p>No hay historial registrado.</p>";
 }
+
+function generarPdfFicha(paciente) {
+    const normalizar = valor => String(valor || "—")
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/[–—]/g, "-").replace(/[^\x20-\x7E]/g, "?");
+    const eventos = [
+        ...(paciente.historial || []).map(item => ({ fecha: item.fecha, texto: item.descripcion })),
+        ...datos.citas.filter(c => Number(c.pacienteId) === Number(paciente.id)).map(c => ({
+            fecha: c.fecha, texto: `Cita: ${c.tipo || "Sin tipo"} (${c.estado || "Sin estado"})`
+        })),
+        ...datos.tratamientos.filter(t => Number(t.pacienteId) === Number(paciente.id)).map(t => ({
+            fecha: t.fechaInicio, texto: `Tratamiento: ${t.nombre || "Sin nombre"} (${t.estado || "Sin estado"})`
+        })),
+        ...datos.casosClinicos.filter(c => Number(c.pacienteId) === Number(paciente.id)).map(c => ({
+            fecha: c.fechaCreacion, texto: `Caso clínico: ${c.nombreCaso || "Sin nombre"} (${c.folio || "Sin folio"})`
+        }))
+    ].sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
+    const lineas = [
+        "FICHA MEDICA DEL PACIENTE", `Generada: ${fechaBonita(hoyISO())}`, "",
+        `Nombre: ${paciente.nombre}`, `Folio: ${paciente.folio || "—"}`,
+        `Fecha de nacimiento: ${fechaBonita(paciente.fechaNacimiento)}`,
+        `Edad: ${paciente.edad || calcularEdad(paciente.fechaNacimiento) || "—"}`,
+        `Teléfono: ${paciente.telefono || "—"}`, `Diagnóstico: ${paciente.diagnostico || "—"}`,
+        `Fecha de inicio: ${fechaBonita(paciente.fechaInicio)}`, `Estado: ${paciente.estado || "—"}`, "",
+        "NOTAS CLINICAS", paciente.notas || "Sin notas registradas.", "", "HISTORIAL",
+        ...(eventos.length ? eventos.map(e => `${fechaBonita(e.fecha)} - ${e.texto || "Registro"}`) : ["Sin historial registrado."])
+    ].flatMap(linea => {
+        const palabras = normalizar(linea).split(/\s+/);
+        const resultado = [];
+        let actual = "";
+        palabras.forEach(palabra => {
+            if ((actual + " " + palabra).trim().length > 88) {
+                resultado.push(actual);
+                actual = palabra;
+            } else actual = (actual + " " + palabra).trim();
+        });
+        resultado.push(actual);
+        return resultado;
+    });
+
+    const paginas = [];
+    for (let i = 0; i < lineas.length; i += 40) paginas.push(lineas.slice(i, i + 40));
+    const objetos = ["<< /Type /Catalog /Pages 2 0 R >>"];
+    objetos.push(`<< /Type /Pages /Kids [${paginas.map((_, i) => `${3 + i * 2} 0 R`).join(" ")}] /Count ${paginas.length} >>`);
+    paginas.forEach((pagina, i) => {
+        const idFuente = 3 + paginas.length * 2;
+        const escapar = texto => normalizar(texto).replace(/[\\()]/g, "\\$&");
+        const comandos = [
+            "0.20 0.25 0.20 rg", "0 772 612 70 re f",
+            "1 1 1 rg", "BT", "/F2 10 Tf", "50 817 Td", "(QUIROPRACTICLY) Tj", "ET",
+            "BT", "/F2 20 Tf", "50 790 Td", "(Ficha medica del paciente) Tj", "ET",
+            "0.91 0.94 0.88 rg", "BT", "/F1 9 Tf", "420 817 Td", `(${escapar(`Folio ${paciente.folio || "—"}`)}) Tj`, "ET",
+            "0.35 0.39 0.34 rg", "BT", "/F1 9 Tf", "50 754 Td", `(${escapar(`Generada el ${fechaBonita(hoyISO())}`)}) Tj`, "ET"
+        ];
+        let y = 728;
+        pagina.forEach(linea => {
+            if (["FICHA MEDICA DEL PACIENTE", `Generada: ${fechaBonita(hoyISO())}`].includes(linea)) return;
+            if (!linea) { y -= 7; return; }
+            if (["NOTAS CLINICAS", "HISTORIAL"].includes(linea)) {
+                comandos.push("0.91 0.94 0.88 rg", `50 ${y - 3} 512 19 re f`, "0.20 0.25 0.20 rg", "BT", "/F2 10 Tf", `60 ${y + 2} Td`, `(${escapar(linea)}) Tj`, "ET");
+                y -= 25;
+                return;
+            }
+            const campo = /^[^:]{2,28}:/.test(linea);
+            comandos.push(campo ? "0.20 0.25 0.20 rg" : "0.25 0.28 0.25 rg", "BT", campo ? "/F2 10 Tf" : "/F1 10 Tf", `60 ${y} Td`, `(${escapar(linea)}) Tj`, "ET");
+            y -= 15;
+        });
+        comandos.push("0.82 0.85 0.79 RG", "50 38 m", "562 38 l", "S", "0.40 0.44 0.39 rg", "BT", "/F1 8 Tf", "50 24 Td", "(Documento confidencial - uso clinico) Tj", "ET", "BT", "/F1 8 Tf", "520 24 Td", `(${i + 1} / ${paginas.length}) Tj`, "ET");
+        const contenido = comandos.join("\n");
+        objetos.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 ${idFuente} 0 R /F2 ${idFuente + 1} 0 R >> >> /Contents ${4 + i * 2} 0 R >>`);
+        objetos.push(`<< /Length ${contenido.length} >>\nstream\n${contenido}\nendstream`);
+    });
+    objetos.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>");
+
+    let pdf = "%PDF-1.4\n";
+    const offsets = [0];
+    objetos.forEach((objeto, i) => {
+        offsets.push(pdf.length);
+        pdf += `${i + 1} 0 obj\n${objeto}\nendobj\n`;
+    });
+    const inicioXref = pdf.length;
+    pdf += `xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n`;
+    offsets.slice(1).forEach(offset => { pdf += `${String(offset).padStart(10, "0")} 00000 n \n`; });
+    pdf += `trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R >>\nstartxref\n${inicioXref}\n%%EOF`;
+
+    const url = URL.createObjectURL(new Blob([pdf], { type: "application/pdf" }));
+    const enlace = document.createElement("a");
+    enlace.href = url;
+    enlace.download = `ficha-medica-${normalizar(paciente.folio || paciente.nombre).toLowerCase().replace(/[^a-z0-9]+/g, "-")}.pdf`;
+    enlace.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+document.getElementById("btnDescargarFicha").addEventListener("click", () => {
+    const paciente = pacienteSeleccionado && pacientePorId(pacienteSeleccionado);
+    if (paciente) generarPdfFicha(paciente);
+});
 
 function calcularEdad(fechaNacimiento) {
     if (!fechaNacimiento) return "";
@@ -1297,6 +1395,7 @@ async function eliminarPaciente(id) {
             avatar.style.background = "#555b4f";
 
             document.getElementById("btnCitaPaciente").disabled = true;
+            document.getElementById("btnDescargarFicha").disabled = true;
 
             [
                 "edadPaciente",
