@@ -12,12 +12,12 @@ $pacientes = db_todos("
         TIMESTAMPDIFF(YEAR, p.fecha_nacimiento, CURDATE()) AS edad,
         p.fecha_nacimiento AS fechaNacimiento,
         DATE(p.fecha_creacion) AS fechaInicio,
-        p.`teléfono` AS telefono,
+        p.telefono,
         p.estado,
         p.notas,
         p.correo,
-        p.`dirección` AS direccion,
-        p.`fotografía` AS fotografia,
+        p.direccion,
+        p.fotografia,
         NULL AS diagnostico
     FROM pacientes p
     ORDER BY p.id_paciente DESC
