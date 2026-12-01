@@ -14,7 +14,6 @@
  */
 
 require_once __DIR__ . '/db.php';
-require_once __DIR__ . '/auth.php';
 
 /** Error de validación/negocio con código HTTP propio. */
 class ApiError extends Exception
@@ -28,7 +27,7 @@ class ApiError extends Exception
     }
 }
 
-function api_iniciar(string $metodo = 'POST', bool $requiereSesion = true): void
+function api_iniciar(string $metodo = 'POST'): void
 {
     ini_set('display_errors', '0');
     set_exception_handler('api_manejar_excepcion');
@@ -37,16 +36,33 @@ function api_iniciar(string $metodo = 'POST', bool $requiereSesion = true): void
     header('Cache-Control: no-store');
     header('X-Content-Type-Options: nosniff');
 
+    $origen = $_SERVER['HTTP_ORIGIN'] ?? '';
+    if ($origen !== '') {
+        $permitidos = array_filter(array_map('trim', explode(',', getenv('CORS_ALLOWED_ORIGINS') ?: '')));
+        if (!$permitidos && (getenv('APP_ENV') ?: '') !== 'production') {
+            $permitidos = ['http://localhost', 'http://127.0.0.1'];
+        }
+        if (!in_array($origen, $permitidos, true)) {
+            throw new ApiError('Origen no permitido.', 403);
+        }
+        header('Access-Control-Allow-Origin: ' . $origen);
+        header('Vary: Origin');
+    }
+
+    header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+    header('Access-Control-Allow-Headers: Content-Type');
+    header('Access-Control-Max-Age: 86400');
+
+    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
+        http_response_code(204);
+        exit;
+    }
+
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== $metodo) {
         header('Allow: ' . $metodo);
         throw new ApiError('Método no permitido.', 405);
     }
 
-    sesion_iniciar();
-
-    if ($requiereSesion && !usuario_actual()) {
-        throw new ApiError('Tu sesión expiró. Inicia sesión de nuevo.', 401);
-    }
 }
 
 function api_responder(array $datos, int $http = 200): void

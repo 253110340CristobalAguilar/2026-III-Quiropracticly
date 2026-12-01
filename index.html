@@ -48,13 +48,7 @@
                         </svg></span>Casos clínicos
                 </button>
             </nav>
-
-            <form class="sidebar-user" method="post" action="logout.php">
-                <span>{{USUARIO}}</span>
-                <input type="hidden" name="csrf" value="{{CSRF}}">
-                <button type="submit">Cerrar sesión</button>
-            </form>
-        </aside>
+</aside>
 
         <main class="main">
             <section class="statistics" aria-label="Resumen">
@@ -236,6 +230,7 @@
             <form id="formModal"></form>
         </div>
     </div>
+    <script src="config.js"></script>
     <script src="script.js"></script>
 </body>
 

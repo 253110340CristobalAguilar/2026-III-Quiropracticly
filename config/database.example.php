@@ -7,6 +7,4 @@ return [
     'username' => 'root',
     'password' => '',
     'charset'  => 'utf8mb4',
-
-    'codigo_registro' => '',
 ];

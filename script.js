@@ -9,6 +9,7 @@ const vacio = {
 // de lo que devuelve la API (ya no se usa localStorage).
 let datos = structuredClone(vacio);
 let pacienteSeleccionado = null;
+const API_BASE_URL = window.QUIRO_CONFIG?.apiBaseUrl || "";
 
 /* ---------- Cliente HTTP genérico ---------- */
 
@@ -16,7 +17,7 @@ async function apiPeticion(url, opciones = {}) {
     let respuesta;
 
     try {
-        respuesta = await fetch(url, { credentials: "same-origin", ...opciones });
+        respuesta = await fetch(API_BASE_URL + url, opciones);
     } catch {
         throw new Error("No hay conexión con el servidor.");
     }
@@ -27,11 +28,6 @@ async function apiPeticion(url, opciones = {}) {
         resultado = await respuesta.json();
     } catch {
         // El servidor no devolvió JSON (error de PHP, página de error...).
-    }
-
-    if (respuesta.status === 401) {
-        window.location.href = "login.php";
-        throw new Error("Tu sesión expiró. Inicia sesión de nuevo.");
     }
 
     if (!respuesta.ok || !resultado || !resultado.success) {

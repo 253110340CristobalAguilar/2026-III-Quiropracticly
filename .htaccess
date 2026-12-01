@@ -2,10 +2,10 @@
 # (Si tu hosting usa Nginx este archivo se ignora: mira DESPLIEGUE.md)
 
 Options -Indexes
-DirectoryIndex index.php
+DirectoryIndex index.html index.php
 
 # Archivos que nunca deben descargarse
-<FilesMatch "(^\.|\.(sql|md|log|zip)$|^inicio\.html$)">
+<FilesMatch "(^\.|\.(sql|md|log|zip)$)">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>
