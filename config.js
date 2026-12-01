@@ -4,5 +4,5 @@
  * Esta URL no contiene credenciales; el archivo es público por diseño.
  */
 window.QUIRO_CONFIG = {
-    apiBaseUrl: ""
+    apiBaseUrl: "https://app-99af81d3-a60b-4b28-a0b7-435765e6b291.cleverapps.io/"
 };
